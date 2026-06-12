@@ -48,6 +48,7 @@
 | MiniMax | `minimax-cn` | chat | `MINIMAX_API_KEY` |
 | MiniMax International | `minimax` | chat | `MINIMAX_API_KEY` |
 | OpenRouter | `openrouter` | chat, embedding | `OPENROUTER_API_KEY` |
+| PPIO | `ppio` | chat | `PPIO_API_KEY` |
 | ModelScope | `modelscope` | chat | `MODELSCOPE_ACCESS_TOKEN` |
 | OpenCode | `opencode` | chat | 无默认环境变量 |
 | SiliconFlow | `siliconflow-cn` | chat, embedding, rerank | `SILICONFLOW_API_KEY` |
