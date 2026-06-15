@@ -23,6 +23,21 @@ VALID_MODEL_SOURCES = {"manual", "remote"}
 VALID_PROVIDER_TYPES = {"openai", "anthropic", "gemini", "openrouter"}
 _PROVIDER_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{1,99}$")
 
+# 冷启动时哪些内置 provider 默认启用。规则：有对应 API key 环境变量值就启用，
+# 否则保持禁用。这样清空数据库重启后，已配 key 的 provider 不会"消失"，
+# 未配 key 的也不会产生无效缓存项。
+_DEFAULT_ENABLED_PROVIDER_IDS = frozenset({"siliconflow-cn"})
+
+
+def _builtin_provider_enabled_by_default(provider_def: dict[str, Any]) -> bool:
+    provider_id = provider_def.get("provider_id")
+    if provider_id in _DEFAULT_ENABLED_PROVIDER_IDS:
+        return True
+    api_key_env = provider_def.get("api_key_env")
+    if api_key_env and os.getenv(api_key_env):
+        return True
+    return False
+
 
 def _normalize_list(value: Any) -> list:
     return value if isinstance(value, list) else []
@@ -256,7 +271,7 @@ async def ensure_builtin_model_providers_in_db(db: AsyncSession) -> None:
         payload["enabled_models"] = provider_def.get("enabled_models", [])
         payload["headers_json"] = payload.get("headers_json") or {}
         payload["extra_json"] = payload.get("extra_json") or {}
-        payload["is_enabled"] = provider_id == "siliconflow-cn"
+        payload["is_enabled"] = _builtin_provider_enabled_by_default(provider_def)
         payload["is_builtin"] = True
         payload["created_by"] = "system"
         payload["updated_by"] = "system"

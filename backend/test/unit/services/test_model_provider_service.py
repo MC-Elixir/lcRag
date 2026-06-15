@@ -6,6 +6,7 @@ os.environ.setdefault("OPENAI_API_KEY", "test-key")
 
 from yuxi.models.providers.builtin import BUILTIN_PROVIDERS
 from yuxi.models.providers.service import (
+    _builtin_provider_enabled_by_default,
     check_credential_status,
     _normalize_payload,
     _normalize_remote_model,

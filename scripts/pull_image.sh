@@ -24,15 +24,15 @@ else
     MIRROR_URL="m.daocloud.io"
 fi
 
-# Pull image from mirror
+# Pull image from mirror, fall back to original registry when mirror is unavailable
 echo "Pulling image from mirror: $MIRROR_URL/$IMAGE_TAG"
-docker pull $MIRROR_URL/$IMAGE_TAG
-
-# Tag image with original name
-docker tag $MIRROR_URL/$IMAGE_TAG $IMAGE_TAG
-
-# Remove mirror image
-docker rmi $MIRROR_URL/$IMAGE_TAG
+if docker pull "$MIRROR_URL/$IMAGE_TAG"; then
+    docker tag "$MIRROR_URL/$IMAGE_TAG" "$IMAGE_TAG"
+    docker rmi "$MIRROR_URL/$IMAGE_TAG"
+else
+    echo "Mirror unavailable for $IMAGE_TAG, falling back to original registry"
+    docker pull "$IMAGE_TAG"
+fi
 
 docker images
 

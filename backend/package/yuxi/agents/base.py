@@ -349,6 +349,33 @@ class BaseAgent:
         self.graph = None
         logger.info(f"{self.name} graph 缓存已清空，将在下次调用时重新构建")
 
+    async def aget_state_values(self, *, uid: str, thread_id: str) -> dict[str, Any] | None:
+        """直接从 checkpointer 读取 thread 的 channel_values。
+
+        与 `graph.aget_state` 不同，本方法不构建 langgraph，因此不会触发 chat model 加载。
+        用于仅查看历史/状态而无需执行 agent 的场景（如对话状态面板），避免 provider
+        禁用或模型被删除时整个接口 500、用户连历史都看不到。
+
+        返回 None 表示无对应 checkpoint 或读取失败，调用方应按空状态处理。
+        """
+        try:
+            checkpointer = await self._get_checkpointer()
+        except Exception as exc:  # noqa: BLE001 - 任意失败都退化为 None
+            logger.warning(f"获取 checkpointer 失败: {exc}")
+            return None
+        config = {"configurable": {"thread_id": thread_id, "uid": uid}}
+        try:
+            checkpoint_tuple = await checkpointer.aget_tuple(config)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"读取 checkpoint 失败 (thread_id={thread_id}): {exc}")
+            return None
+        if checkpoint_tuple is None:
+            return None
+        checkpoint = checkpoint_tuple.checkpoint
+        if isinstance(checkpoint, dict):
+            return checkpoint.get("channel_values") or {}
+        return getattr(checkpoint, "channel_values", None) or {}
+
     @abstractmethod
     async def get_graph(self, **kwargs) -> CompiledStateGraph:
         """

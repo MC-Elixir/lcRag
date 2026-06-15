@@ -15,11 +15,11 @@ for import_path in (APP_ROOT, APP_ROOT / "package"):
     if import_path_str not in sys.path:
         sys.path.insert(0, import_path_str)
 
-SUPERADMIN_UID = "zwj"
-SUPERADMIN_NAME = "张文杰"
-SUPERADMIN_PHONE_NUMBER = "15251638888"
-SUPERADMIN_PASSWORD = "zwj12138"
-DEFAULT_USER_PASSWORD = "yuxi123456"
+SUPERADMIN_UID = "admin"
+SUPERADMIN_NAME = "mc"
+SUPERADMIN_PHONE_NUMBER = "15372651663"
+SUPERADMIN_PASSWORD = "EIT@2026"
+DEFAULT_USER_PASSWORD = "eit123456"
 
 
 class DepartmentSeed(TypedDict):
@@ -138,8 +138,8 @@ def main() -> int:
         f"初始化完成：已创建超级管理员 {SUPERADMIN_NAME}（{SUPERADMIN_UID}）、"
         "3 个部门、6 个部门管理员和 14 个普通用户。"
     )
-    print("超级管理员密码：zwj12138")
-    print("部门管理员和普通用户默认密码：yuxi123456")
+    print("超级管理员密码：EIT@2026")
+    print("部门管理员和普通用户默认密码：eit123456")
     return 0
 
 

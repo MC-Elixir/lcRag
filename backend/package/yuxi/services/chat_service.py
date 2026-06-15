@@ -66,14 +66,14 @@ def _build_state_files(attachments: list[dict]) -> dict:
 
 
 async def _get_langgraph_messages(agent_instance, config_dict):
-    graph = await agent_instance.get_graph()
-    state = await graph.aget_state(config_dict)
-
-    if not state or not state.values:
-        logger.warning("No state found in LangGraph")
+    """从 checkpointer 读取 thread 的 messages。不构建 graph，不加载 chat model。"""
+    uid = config_dict.get("configurable", {}).get("uid", "")
+    thread_id = config_dict.get("configurable", {}).get("thread_id", "")
+    values = await agent_instance.aget_state_values(uid=uid, thread_id=thread_id)
+    if not values:
+        logger.warning("No state found in checkpointer")
         return None
-
-    return state.values.get("messages", [])
+    return values.get("messages", [])
 
 
 def _build_langfuse_run_context(
@@ -482,13 +482,16 @@ async def save_messages_from_langgraph_state(
 
 
 def _extract_interrupt_info(state) -> Any | None:
-    """从 LangGraph state 中提取中断信息"""
+    """从 LangGraph state 中提取中断信息。接受 StateSnapshot 或原始 values dict。"""
     if hasattr(state, "tasks") and state.tasks:
         for task in state.tasks:
             if hasattr(task, "interrupts") and task.interrupts:
                 return task.interrupts[0]
 
-    interrupt_data = state.values.get("__interrupt__")
+    if isinstance(state, dict):
+        interrupt_data = state.get("__interrupt__")
+    else:
+        interrupt_data = getattr(state, "values", {}).get("__interrupt__")
     if isinstance(interrupt_data, list) and interrupt_data:
         return interrupt_data[0]
 
@@ -612,13 +615,12 @@ async def check_and_handle_interrupts(
     thread_id: str,
 ) -> AsyncIterator[bytes]:
     try:
-        graph = await agent.get_graph()
-        state = await graph.aget_state(langgraph_config)
-
-        if not state or not state.values:
+        uid = langgraph_config.get("configurable", {}).get("uid", "")
+        values = await agent.aget_state_values(uid=uid, thread_id=thread_id)
+        if not values:
             return
 
-        interrupt_info = _extract_interrupt_info(state)
+        interrupt_info = _extract_interrupt_info(values)
         if interrupt_info:
             question_payload = _build_ask_user_question_payload(interrupt_info, thread_id)
             meta["interrupt"] = question_payload
@@ -819,9 +821,9 @@ async def agent_chat(
 
         if full_msg is None:
             try:
-                graph = await agent.get_graph()
-                state = await graph.aget_state(langgraph_config)
-                full_msg = _extract_ai_message(getattr(state, "values", {}).get("messages", [])) if state else None
+                values = await agent.aget_state_values(uid=uid, thread_id=thread_id)
+                if values:
+                    full_msg = _extract_ai_message(values.get("messages", []))
             except Exception:
                 full_msg = None
 
@@ -843,9 +845,8 @@ async def agent_chat(
             }
 
         try:
-            graph = await agent.get_graph()
-            state = await graph.aget_state(langgraph_config)
-            agent_state = extract_agent_state(getattr(state, "values", {})) if state else {}
+            values = await agent.aget_state_values(uid=uid, thread_id=thread_id)
+            agent_state = extract_agent_state(values) if values else {}
         except Exception:
             agent_state = {}
 
@@ -1130,9 +1131,8 @@ async def stream_agent_chat(
 
         meta["time_cost"] = asyncio.get_event_loop().time() - start_time
         try:
-            graph = await agent.get_graph()
-            state = await graph.aget_state(langgraph_config)
-            agent_state = extract_agent_state(getattr(state, "values", {})) if state else {}
+            values = await agent.aget_state_values(uid=uid, thread_id=thread_id)
+            agent_state = extract_agent_state(values) if values else {}
         except Exception:
             agent_state = {}
 
@@ -1420,9 +1420,18 @@ def _serialize_state_messages(values: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _read_checkpoint_state(agent, *, uid: str, thread_id: str):
-    graph = await agent.get_graph()
-    langgraph_config = {"configurable": {"uid": uid, "thread_id": thread_id}}
-    return await graph.aget_state(langgraph_config)
+    """从 checkpointer 读取 thread 的当前 state。
+
+    不构建 langgraph，因此不加载 chat model。线程使用的 model 即使被禁用
+    或被删除，状态接口也能正常返回空/历史值，不再因 Unknown model spec 500。
+    """
+    from types import SimpleNamespace
+
+    values = await agent.aget_state_values(uid=uid, thread_id=thread_id)
+    if values is None:
+        return None
+    # 保持与 graph.aget_state 的 StateSnapshot 接口对齐（caller 只读 .values）
+    return SimpleNamespace(values=values)
 
 
 def _serialize_subagent_run(run) -> dict[str, Any]:

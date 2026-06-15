@@ -67,7 +67,23 @@ async def call(query: str = Body(...), meta: dict = Body(None), current_user: Us
     if "request_id" not in meta or not meta.get("request_id"):
         meta["request_id"] = str(uuid.uuid4())
 
-    model = select_model(model_spec=meta.get("model_spec") or meta.get("model") or conf.default_model)
+    model_spec = meta.get("model_spec") or meta.get("model") or conf.default_model
+    try:
+        model = select_model(model_spec=model_spec)
+    except ValueError:
+        # 请求的 model_spec 不可用（如 provider 被禁用），依次尝试 fallback
+        try:
+            logger.warning(f"model_spec={model_spec} 不可用，回退到 default_model={conf.default_model}")
+            model = select_model(model_spec=conf.default_model)
+        except ValueError:
+            # default_model 也可能指向相同的不可用 provider，取任意可用聊天模型
+            from yuxi.models.providers.cache import model_cache
+
+            available = model_cache.get_all_specs("chat")
+            if not available:
+                raise HTTPException(status_code=400, detail="没有可用的聊天模型")
+            logger.warning(f"default_model={conf.default_model} 不可用，回退到 {available[0].spec}")
+            model = select_model(model_spec=available[0].spec)
 
     response = await model.call(query)
     logger.debug({"query": query, "response": response.content})
